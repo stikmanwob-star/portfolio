@@ -135,7 +135,7 @@ export default function AdminLogin() {
 
           <div className="adm-login__hint">
             <kbd>Shift</kbd><span>+</span><kbd>T</kbd>
-            <p>Admin panelga istalgan sahifadan shu klaviatura birikmasi orqali ham o‘tishingiz mumkin. Telefonda pastki «Admin panel» havolasidan foydalaning.</p>
+            <p>Admin panelga klaviatura bor qurilmada istalgan sahifadan <kbd>Shift</kbd><span>+</span><kbd>T</kbd> orqali ham o‘tishingiz mumkin. Telefonda to‘g‘ridan-to‘g‘ri <code>/admin</code> manziliga kiring.</p>
           </div>
         </div>
       </div>

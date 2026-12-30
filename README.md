@@ -39,7 +39,7 @@ Parolni ochiq sayt interfeysida ko‘rsatmang; admin panelga `http://localhost:5
 
 ## Admin panel
 
-- **Ochish:** klaviaturada **Shift + T** (sahifa istalgan joyida) yoki footer’dagi “Admin panel” havolasi (mobil uchun qulay).
+- **Ochish:** klaviaturada **Shift + T** (sahifa istalgan joyida) yoki to‘g‘ridan-to‘g‘ri `/admin` manzili. Admin tizimga kirgach, profil menyusida “Admin panel” havolasi ham chiqadi. Ommaviy saytda admin havolasi ko‘rsatilmaydi.
 - **Manzil:** `/admin`. Admin bo‘lmagan foydalanuvchi admin login sahifasini ko‘radi.
 - **Bo‘limlar:**
   - **Boshqaruv paneli** — foydalanuvchilar soni, daromad, xaridlar soni, o‘rtacha chek, yuklab olishlar, 6 oylik daromad grafigi, eng ko‘p sotilgan kurslar, oxirgi xaridlar.

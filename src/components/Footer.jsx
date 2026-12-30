@@ -1,5 +1,4 @@
 import { ArrowUp, ArrowUpRight, Send } from 'lucide-react';
-import { Link } from 'react-router-dom';
 
 export default function Footer() {
   return (
@@ -38,9 +37,6 @@ export default function Footer() {
         <div className="footer__bottom">
           <span>© {new Date().getFullYear()} Javohir. Barcha huquqlar himoyalangan.</span>
           <div className="footer__bottom-right">
-            <Link to="/admin" className="footer__admin">
-              Admin panel <kbd>Shift</kbd><span>+</span><kbd>T</kbd>
-            </Link>
             <a href="#top" className="footer__up" aria-label="Sahifa boshiga qaytish">
               <ArrowUp size={16} />
             </a>
