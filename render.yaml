@@ -7,7 +7,7 @@
 # har restart/redeploy'da ma'lumotlar demo holatiga qaytadi.
 services:
   - type: web
-    name: javohir-portfolio-academy
+    name: stikmanwob-portfolio-academy
     runtime: node
     plan: free
     region: frankfurt
