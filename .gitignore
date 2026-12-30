@@ -1,0 +1,20 @@
+# Dependencies va build natijasi
+node_modules/
+dist/
+
+# Maxfiy sozlamalar (Render'da Environment Variables orqali beriladi)
+.env
+
+# Runtime ma'lumotlar: Render free'da har restartda qaytadan seed qilinadi.
+# (Lokal baza va 420 MB uploadlar GitHub'ga tushmasligi uchun ham chetlab o'tamiz.)
+server/data/
+server/uploads/
+
+# Eski kod zaxiralari (lokal)
+*.bak
+
+# Loglar / OS fayllari
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

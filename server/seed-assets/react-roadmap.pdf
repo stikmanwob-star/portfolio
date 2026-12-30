@@ -1,0 +1,59 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /Length 1871 >>
+stream
+0.965 0.957 0.937 rg 0 0 595 842 re f
+0.055 0.055 0.055 rg 0 672 595 170 re f
+0.84 0.96 0.22 rg 48 792 58 7 re f
+BT /F1 10 Tf 1 1 1 rg 48 764 Td (JAVOHIR / ACADEMY) Tj ET
+BT /F1 27 Tf 1 1 1 rg 48 724 Td (React Roadmap) Tj ET
+BT /F2 11 Tf 0.82 0.82 0.82 rg 48 688 Td (Frontend kursi uchun 8 haftalik oquv rejasi) Tj ET
+BT /F1 15 Tf 0.06 0.06 0.06 rg 48 624 Td (12 hafta: Poydevor) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 600 Td ("  Zamonaviy JavaScript: ES modules, async/await, destructuring) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 579 Td ("  React komponentlari, JSX, props va state) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 558 Td ("  Amaliyot: statik portfolio sahifasi) Tj ET
+BT /F1 15 Tf 0.06 0.06 0.06 rg 48 523 Td (34 hafta: Interaktivlik) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 499 Td ("  Hooklar: useState, useEffect, useRef, useMemo) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 478 Td ("  Formalar, validatsiya va xatoliklarni boshqarish) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 457 Td ("  Amaliyot: vazifalar boshqaruvchisi) Tj ET
+BT /F1 15 Tf 0.06 0.06 0.06 rg 48 422 Td (56 hafta: Malumotlar) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 398 Td ("  REST API, loading/error holatlari, custom hooklar) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 377 Td ("  React Router va protected sahifalar) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 356 Td ("  Amaliyot: ob-havo va yangiliklar paneli) Tj ET
+BT /F1 15 Tf 0.06 0.06 0.06 rg 48 321 Td (78 hafta: Ishlab chiqarish) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 297 Td ("  Yakuniy loyiha: e-commerce dashboard) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 276 Td ("  Build, optimizatsiya, deploy \(Vercel\)) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 255 Td ("  Code review va portfolioni taqdim etish) Tj ET
+0.055 0.055 0.055 rg 48 48 499 1 re f
+BT /F2 9 Tf 0.4 0.4 0.4 rg 48 32 Td (© 2026 Javohir.dev  ·  Telegram: @Javohuzyt) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000000326 00000 n 
+0000000396 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+2319
+%%EOF

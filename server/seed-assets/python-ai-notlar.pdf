@@ -1,0 +1,59 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /Length 1883 >>
+stream
+0.965 0.957 0.937 rg 0 0 595 842 re f
+0.055 0.055 0.055 rg 0 672 595 170 re f
+0.3 0.58 1 rg 48 792 58 7 re f
+BT /F1 10 Tf 1 1 1 rg 48 764 Td (JAVOHIR / ACADEMY) Tj ET
+BT /F1 27 Tf 1 1 1 rg 48 724 Td (Python va AI: Konspekt) Tj ET
+BT /F2 11 Tf 0.82 0.82 0.82 rg 48 688 Td (LLM asosidagi mahsulot yaratish boyicha amaliy qollanma) Tj ET
+BT /F1 15 Tf 0.06 0.06 0.06 rg 48 624 Td (1. Python poydevori) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 600 Td ("  Turlar, funksiyalar, comprehension va virtual muhit) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 579 Td ("  FastAPI bilan birinchi endpoint: @app.get\("/health"\)) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 558 Td ("  Pydantic orqali sorov validatsiyasi) Tj ET
+BT /F1 15 Tf 0.06 0.06 0.06 rg 48 523 Td (2. LLM bilan ishlash) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 499 Td ("  System prompt, temperature va token limitlari) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 478 Td ("  Structured output: JSON schema bilan javob olish) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 457 Td ("  Xatolarni qayta urinish \(retry\) va fallback strategiyasi) Tj ET
+BT /F1 15 Tf 0.06 0.06 0.06 rg 48 422 Td (3. RAG arxitekturasi) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 398 Td ("  Hujjatlarni bolaklash \(chunking\) va embedding) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 377 Td ("  Vektor baza: pgvector yoki Qdrant) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 356 Td ("  Javobni manba bilan qaytarish va baholash) Tj ET
+BT /F1 15 Tf 0.06 0.06 0.06 rg 48 321 Td (4. Deploy) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 297 Td ("  Docker, environment variables va monitoring) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 276 Td ("  Streaming javoblar uchun SSE) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 255 Td ("  Xarajatlarni kuzatish va caching) Tj ET
+0.055 0.055 0.055 rg 48 48 499 1 re f
+BT /F2 9 Tf 0.4 0.4 0.4 rg 48 32 Td (© 2026 Javohir.dev  ·  Telegram: @Javohuzyt) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000000326 00000 n 
+0000000396 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+2331
+%%EOF

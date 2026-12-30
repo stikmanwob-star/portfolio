@@ -1,0 +1,34 @@
+# Render Blueprint — https://render.com/docs/blueprint-spec
+# Render Dashboard: New + -> Blueprint -> GitHub repo'ni tanlang.
+#
+# TURSO_DATABASE_URL va TURSO_AUTH_TOKEN berilsa — baza va yuklangan fayllar
+# Turso Cloud'da saqlanadi va Render qayta deploy qilganda ham yo'qolmaydi.
+# Bo'sh qoldirilsa — servis demo rejimida (lokal SQLite) ishlaydi, lekin
+# har restart/redeploy'da ma'lumotlar demo holatiga qaytadi.
+services:
+  - type: web
+    name: javohir-portfolio-academy
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: "npm ci --include=dev && npm run build"
+    startCommand: "node server/index.js"
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "26.15.1"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        value: admin@javohir.dev
+      - key: ADMIN_PASSWORD
+        sync: false
+      # Turso Cloud (bepul, karta kerak emas) — qiymatlarni Blueprint yaratishda kiritasiz.
+      # URL `libsql://...` bilan boshlanishi kerak.
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      # Ixtiyoriy: Turso rejimida bitta yuklanadigan faylning maksimal hajmi (MB).
+      # - key: MAX_BLOB_MB
+      #   value: "20"

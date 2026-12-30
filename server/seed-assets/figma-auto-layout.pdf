@@ -1,0 +1,57 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /Length 1674 >>
+stream
+0.965 0.957 0.937 rg 0 0 595 842 re f
+0.055 0.055 0.055 rg 0 672 595 170 re f
+1 0.42 0.21 rg 48 792 58 7 re f
+BT /F1 10 Tf 1 1 1 rg 48 764 Td (JAVOHIR / ACADEMY) Tj ET
+BT /F1 27 Tf 1 1 1 rg 48 724 Td (Figma Auto Layout) Tj ET
+BT /F2 11 Tf 0.82 0.82 0.82 rg 48 688 Td (12 daqiqada professional komponent yasash) Tj ET
+BT /F1 15 Tf 0.06 0.06 0.06 rg 48 624 Td (Asosiy tushuncha) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 600 Td ("  Auto Layout  elementlarni avtomatik joylashtiruvchi konteyner) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 579 Td ("  Shift + A bilan tanlangan qatlamlardan konteyner yasang) Tj ET
+BT /F1 15 Tf 0.06 0.06 0.06 rg 48 544 Td (Sozlamalar) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 520 Td ("  Direction: vertical yoki horizontal) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 499 Td ("  Gap: 8 / 12 / 16 / 24  tizimli qadamlar) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 478 Td ("  Padding: yuqori/pastki va chap/ong alohida sozlanadi) Tj ET
+BT /F1 15 Tf 0.06 0.06 0.06 rg 48 443 Td (Responsiv komponent) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 419 Td ("  Fill container  kenglikni ota-konteynerga moslash) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 398 Td ("  Hug contents  kontentga qarab olcham) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 377 Td ("  Fixed  qatiy olcham) Tj ET
+BT /F1 15 Tf 0.06 0.06 0.06 rg 48 342 Td (Mashq) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 318 Td ("  Tugma, input, karta va navbar komponentlarini yasang) Tj ET
+BT /F2 11 Tf 0.18 0.18 0.18 rg 62 297 Td ("  Variantlar: default, hover, disabled, loading) Tj ET
+0.055 0.055 0.055 rg 48 48 499 1 re f
+BT /F2 9 Tf 0.4 0.4 0.4 rg 48 32 Td (© 2026 Javohir.dev  ·  Telegram: @Javohuzyt) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000000326 00000 n 
+0000000396 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+2122
+%%EOF
