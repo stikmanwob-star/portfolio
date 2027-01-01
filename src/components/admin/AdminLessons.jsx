@@ -250,10 +250,6 @@ function LessonEditor({ open, lesson, token, onClose, onSaved }) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 450 * 1024 * 1024) {
-      setError('Video hajmi 450 MB dan oshmasligi kerak.');
-      return;
-    }
     setVideoBusy(true);
     setError('');
     try {
@@ -271,10 +267,6 @@ function LessonEditor({ open, lesson, token, onClose, onSaved }) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 80 * 1024 * 1024) {
-      setError('Material hajmi 80 MB dan oshmasligi kerak.');
-      return;
-    }
     setMaterialBusy(true);
     setError('');
     try {
@@ -483,7 +475,7 @@ function LessonEditor({ open, lesson, token, onClose, onSaved }) {
                     {videoBusy ? <span className="spinner spinner--sm" /> : <Upload size={16} />}
                     {videoBusy ? 'Video yuklanmoqda...' : 'Video faylni tanlash'}
                   </button>
-                  <span className="adm-upload__hint">MP4, WEBM, MOV, OGG yoki M4V · 450 MB gacha</span>
+                  <span className="adm-upload__hint">MP4, WEBM, MOV, OGG yoki M4V · katta fayllar bo‘laklab yuklanadi</span>
                 </>
               )}
               <input
@@ -546,7 +538,7 @@ function LessonEditor({ open, lesson, token, onClose, onSaved }) {
                   {materialBusy ? <span className="spinner spinner--sm" /> : <Upload size={16} />}
                   {materialBusy ? 'Fayl yuklanmoqda...' : 'Material faylini tanlash'}
                 </button>
-                <span className="adm-upload__hint">PDF, ZIP, DOCX yoki boshqa fayl · 80 MB gacha</span>
+                <span className="adm-upload__hint">PDF, ZIP, DOCX yoki boshqa fayl · katta fayllar bo‘laklab yuklanadi</span>
               </>
             )}
             <input ref={materialRef} type="file" onChange={uploadMaterial} hidden />

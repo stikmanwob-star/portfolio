@@ -29,6 +29,13 @@ services:
         sync: false
       - key: TURSO_AUTH_TOKEN
         sync: false
-      # Ixtiyoriy: Turso rejimida bitta yuklanadigan faylning maksimal hajmi (MB).
-      # - key: MAX_BLOB_MB
-      #   value: "20"
+      # Ixtiyoriy: yuklash chegaralari (MB). Standart: video/fayl 1024 MB, rasm 12 MB.
+      # Turso Free 5 GB umumiy saqlash beradi — barcha fayllar shunga sig'ishi kerak.
+      # - key: MAX_UPLOAD_MB
+      #   value: "1024"
+      # - key: MAX_VIDEO_MB
+      #   value: "1024"
+      # - key: MAX_FILE_MB
+      #   value: "1024"
+      # - key: MAX_IMAGE_MB
+      #   value: "12"

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createClient } from '@libsql/client';
 import { hashPassword } from './auth.js';
@@ -149,12 +150,25 @@ const SCHEMA = [
     created_at TEXT NOT NULL,
     UNIQUE(user_id, course_id)
   )`,
-  // Admin tomonidan yuklangan fayllar (rasm/video/hujjat) shu yerda saqlanadi.
+  // Eski format: bitta fayl bitta BLOB sifatida (moslik uchun o'qiladi, yangi yuklamalar bo'laklarda saqlanadi).
   `CREATE TABLE IF NOT EXISTS file_blobs (
     name TEXT PRIMARY KEY,
     data BLOB NOT NULL,
     size INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
+  )`,
+  // Katta fayllar bo'laklab (chunk) saqlanadi — xotira va so'rov hajmi oshib ketmasligi uchun.
+  `CREATE TABLE IF NOT EXISTS stored_files (
+    name TEXT PRIMARY KEY,
+    size INTEGER NOT NULL DEFAULT 0,
+    chunks INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS file_chunks (
+    name TEXT NOT NULL,
+    idx INTEGER NOT NULL,
+    data BLOB NOT NULL,
+    PRIMARY KEY (name, idx)
   )`,
 ];
 
@@ -197,25 +211,111 @@ export function ensureSeedFiles() {
 }
 ensureSeedFiles();
 
-// Lokal faylni Turso'dagi bloblar jadvaliga yozadi (faqat BLOB_STORAGE yoqilganda).
+// Har bir bo'lak (chunk) hajmi. Katta fayllar kichik bo'laklarga bo'lib yuboriladi —
+// shunda xotirada butun fayl saqlanmaydi va bitta so'rov hajmi katta bo'lmaydi.
+// Bu qiymat o'zgarmas bo'lishi shart: eski saqlangan bo'laklarni o'qishda ham shu ishlatiladi.
+export const BLOB_CHUNK_BYTES = 4 * 1024 * 1024;
+
+function unlinkQuiet(file) {
+  try { fs.unlinkSync(file); } catch { /* ignore */ }
+}
+
+async function writeLocalAtomically(full, writeFn) {
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  const temp = `${full}.${crypto.randomBytes(4).toString('hex')}.part`;
+  try {
+    await writeFn(temp);
+    try {
+      fs.renameSync(temp, full);
+    } catch {
+      // Boshqa so'rov allaqachon yozib ulgurgan bo'lishi mumkin.
+      unlinkQuiet(temp);
+    }
+  } catch (error) {
+    unlinkQuiet(temp);
+    throw error;
+  }
+  return fs.existsSync(full) ? full : null;
+}
+
+function writeOldBlob(full, data) {
+  return writeLocalAtomically(full, (temp) => fs.promises.writeFile(temp, Buffer.from(data)));
+}
+
+function writeChunkedBlob(full, key, chunks) {
+  return writeLocalAtomically(full, async (temp) => {
+    const fd = fs.openSync(temp, 'w');
+    try {
+      const batchSize = 4;
+      for (let start = 0; start < chunks; start += batchSize) {
+        const end = Math.min(chunks, start + batchSize);
+        const pending = [];
+        for (let idx = start; idx < end; idx += 1) {
+          pending.push(dbGet('SELECT data FROM file_chunks WHERE name = ? AND idx = ?', key, idx));
+        }
+        const rows = await Promise.all(pending);
+        for (let i = 0; i < rows.length; i += 1) {
+          const data = rows[i]?.data;
+          if (!data) throw new Error(`Fayl bo‘lagi topilmadi: ${key}#${start + i}`);
+          fs.writeSync(fd, Buffer.from(data));
+        }
+      }
+    } finally {
+      fs.closeSync(fd);
+    }
+  });
+}
+
+// Lokal faylni Turso'ga bo'laklab yozadi (faqat BLOB_STORAGE yoqilganda).
 export async function persistStoredFile(folder, filename) {
   if (!BLOB_STORAGE) return;
   const full = path.join(UPLOADS_DIR, folder, filename);
-  if (!fs.existsSync(full)) return;
-  const buffer = await fs.promises.readFile(full);
-  await dbRun(
-    `INSERT INTO file_blobs (name, data, size, created_at) VALUES (?, ?, ?, ?)
-     ON CONFLICT(name) DO UPDATE SET data = excluded.data, size = excluded.size, created_at = excluded.created_at`,
-    blobKey(folder, filename),
-    new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength),
-    buffer.byteLength,
-    nowIso(),
-  );
+  let stat;
+  try {
+    stat = await fs.promises.stat(full);
+  } catch {
+    return;
+  }
+  const key = blobKey(folder, filename);
+  const chunkCount = Math.ceil(stat.size / BLOB_CHUNK_BYTES);
+  const handle = await fs.promises.open(full, 'r');
+  try {
+    // Eski formatdagi yozuv yoki shu nomdagi eski bo'laklarni tozalaymiz.
+    await client.execute({ sql: 'DELETE FROM file_blobs WHERE name = ?', args: [key] });
+    await client.execute({ sql: 'DELETE FROM file_chunks WHERE name = ?', args: [key] });
+    await client.execute({ sql: 'DELETE FROM stored_files WHERE name = ?', args: [key] });
+
+    const buffer = Buffer.allocUnsafe(BLOB_CHUNK_BYTES);
+    for (let idx = 0; idx < chunkCount; idx += 1) {
+      const { bytesRead } = await handle.read(buffer, 0, BLOB_CHUNK_BYTES, idx * BLOB_CHUNK_BYTES);
+      if (bytesRead <= 0) break;
+      // new Uint8Array(...) nusxa oladi — buffer keyingi bo'lak uchun qayta ishlatiladi.
+      await client.execute({
+        sql: 'INSERT INTO file_chunks (name, idx, data) VALUES (?, ?, ?)',
+        args: [key, idx, new Uint8Array(buffer.subarray(0, bytesRead))],
+      });
+    }
+    await client.execute({
+      sql: 'INSERT INTO stored_files (name, size, chunks, created_at) VALUES (?, ?, ?, ?)',
+      args: [key, stat.size, chunkCount, nowIso()],
+    });
+  } catch (error) {
+    try {
+      await client.execute({ sql: 'DELETE FROM file_chunks WHERE name = ?', args: [key] });
+      await client.execute({ sql: 'DELETE FROM stored_files WHERE name = ?', args: [key] });
+    } catch { /* ignore */ }
+    throw error;
+  } finally {
+    await handle.close();
+  }
 }
 
 export async function deleteStoredBlob(folder, filename) {
   if (!BLOB_STORAGE || !filename) return;
-  await dbRun('DELETE FROM file_blobs WHERE name = ?', blobKey(folder, filename));
+  const key = blobKey(folder, filename);
+  await dbRun('DELETE FROM file_blobs WHERE name = ?', key);
+  await dbRun('DELETE FROM file_chunks WHERE name = ?', key);
+  await dbRun('DELETE FROM stored_files WHERE name = ?', key);
 }
 
 // Fayl lokalda bo'lmasa (masalan, yangi Render instansiyasi), Turso'dan yuklab keshega qo'yadi.
@@ -226,19 +326,101 @@ export async function ensureStoredFile(folder, filename) {
   const full = path.join(UPLOADS_DIR, folder, safe);
   if (fs.existsSync(full)) return full;
   if (!BLOB_STORAGE) return null;
-  const row = await dbGet('SELECT data FROM file_blobs WHERE name = ?', blobKey(folder, safe));
+  const key = blobKey(folder, safe);
+
+  const meta = await dbGet('SELECT chunks FROM stored_files WHERE name = ?', key);
+  if (meta) return writeChunkedBlob(full, key, Number(meta.chunks) || 0);
+
+  // Eski formatdagi (bitta BLOB) fayllar bilan moslik.
+  const row = await dbGet('SELECT data FROM file_blobs WHERE name = ?', key);
+  if (!row?.data) return null;
+  return writeOldBlob(full, row.data);
+}
+
+// Fayl haqida ma'lumot (lokal keshda bo'lmasa ham — Turso'dagi metadatadan).
+export async function storedFileInfo(folder, filename) {
+  if (!filename) return null;
+  const safe = path.basename(filename);
+  if (!safe || safe !== filename) return null;
+  const full = path.join(UPLOADS_DIR, folder, safe);
+  try {
+    const stat = await fs.promises.stat(full);
+    if (stat.isFile()) return { file: safe, size: stat.size, storage: 'local' };
+  } catch { /* local cache'da yo'q */ }
+  if (!BLOB_STORAGE) return null;
+  const key = blobKey(folder, safe);
+  const meta = await dbGet('SELECT size, chunks FROM stored_files WHERE name = ?', key);
+  if (meta) {
+    return { file: safe, size: Number(meta.size) || 0, chunks: Number(meta.chunks) || 0, storage: 'chunks' };
+  }
+  const old = await dbGet('SELECT size FROM file_blobs WHERE name = ?', key);
+  if (old) return { file: safe, size: Number(old.size) || 0, storage: 'blob' };
+  return null;
+}
+
+// Bo'laklab yuklash: bitta bo'lakni to'g'ridan-to'g'ri Turso'ga yozish.
+export async function saveStoredChunk(folder, filename, index, data) {
+  if (!BLOB_STORAGE) throw new Error('Bo‘laklab saqlash faqat Turso rejimida ishlaydi');
+  const key = blobKey(folder, filename);
+  const bytes = new Uint8Array(data);
+  await dbRun(
+    'INSERT OR REPLACE INTO file_chunks (name, idx, data) VALUES (?, ?, ?)',
+    key, index, bytes,
+  );
+}
+
+// Bo'laklab yuklash tugagach — fayl metadatasi yoziladi.
+export async function finalizeStoredChunks(folder, filename, size, chunks) {
+  if (!BLOB_STORAGE) return;
+  const key = blobKey(folder, filename);
+  const row = await dbGet('SELECT COUNT(*) AS c FROM file_chunks WHERE name = ?', key);
+  if (Number(row?.c || 0) !== chunks) throw new Error('Fayl bo‘laklari to‘liq saqlanmadi');
+  await dbRun('DELETE FROM file_blobs WHERE name = ?', key);
+  await dbRun(
+    `INSERT INTO stored_files (name, size, chunks, created_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(name) DO UPDATE SET size = excluded.size, chunks = excluded.chunks, created_at = excluded.created_at`,
+    key, size, chunks, nowIso(),
+  );
+}
+
+// Turso'dagi faylni to'liq lokal diskka yozmasdan, kerakli oraliqni oqim sifatida o'qish.
+// start/end — fayl ichidagi baytlar (ikkalasi ham kiradi), 0 <= start <= end < size.
+export async function openStoredFileStream(folder, filename, start, end) {
+  if (!filename) return null;
+  const safe = path.basename(filename);
+  if (!safe || safe !== filename) return null;
+  const full = path.join(UPLOADS_DIR, folder, safe);
+  if (fs.existsSync(full)) {
+    if (start > end) return Readable.from([]);
+    return fs.createReadStream(full, { start, end });
+  }
+  if (!BLOB_STORAGE) return null;
+  const key = blobKey(folder, safe);
+  const meta = await dbGet('SELECT chunks FROM stored_files WHERE name = ?', key);
+  if (meta) {
+    const chunks = Number(meta.chunks) || 0;
+    const first = Math.floor(start / BLOB_CHUNK_BYTES);
+    const last = Math.min(chunks - 1, Math.floor(end / BLOB_CHUNK_BYTES));
+    if (first > last) return Readable.from([]);
+    return Readable.from((async function* streamChunks() {
+      let current = await dbGet('SELECT data FROM file_chunks WHERE name = ? AND idx = ?', key, first);
+      for (let idx = first; idx <= last; idx += 1) {
+        const nextPromise = idx < last
+          ? dbGet('SELECT data FROM file_chunks WHERE name = ? AND idx = ?', key, idx + 1)
+          : null;
+        if (!current?.data) throw new Error(`Fayl bo‘lagi topilmadi: ${key}#${idx}`);
+        const buf = Buffer.from(current.data);
+        const sliceStart = idx === first ? start - idx * BLOB_CHUNK_BYTES : 0;
+        const sliceEnd = idx === last ? end - idx * BLOB_CHUNK_BYTES + 1 : buf.length;
+        if (sliceEnd > sliceStart) yield buf.subarray(sliceStart, Math.min(sliceEnd, buf.length));
+        if (nextPromise) current = await nextPromise;
+      }
+    })());
+  }
+  const row = await dbGet('SELECT data FROM file_blobs WHERE name = ?', key);
   if (!row?.data) return null;
   const buffer = Buffer.from(row.data);
-  fs.mkdirSync(path.dirname(full), { recursive: true });
-  const temp = `${full}.${crypto.randomBytes(4).toString('hex')}.part`;
-  fs.writeFileSync(temp, buffer);
-  try {
-    fs.renameSync(temp, full);
-  } catch {
-    // Boshqa so'rov allaqachon yozib ulgurgan bo'lishi mumkin.
-    try { fs.unlinkSync(temp); } catch { /* ignore */ }
-  }
-  return fs.existsSync(full) ? full : null;
+  return Readable.from([buffer.subarray(start, end + 1)]);
 }
 
 function monthsAgo(months, day = 12, hour = 11) {

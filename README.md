@@ -64,7 +64,7 @@ Barcha tahrirlash formalari o‘ng tomondan chiqadigan drawer’da ochiladi; o�
 ## Muhim eslatmalar
 
 - **To‘lov demo:** haqiqiy to‘lov shlyuzi ulanmagan. Checkout’da Demo / Click / Payme / Uzum / Karta usullari tanlanadi, lekin to‘lov darhol “paid” deb yoziladi va `DEMO-...` referens raqami yaratiladi. Admin daromadi faqat to‘langan xaridlarni hisoblaydi.
-- **Fayllar:** lokal rejimda yuklangan rasm/video/hujjatlar `server/uploads/` ichida saqlanadi; Turso rejimida ular `file_blobs` jadvaliga yoziladi va kerak bo‘lganda lokal keshga tiklanadi. Fayllar faqat API orqali (himoyalangan/oqimli) uzatiladi — to‘g‘ridan-to‘g‘ri statik havola yo‘q. Turso rejimida bitta fayl chegarasi 20 MB (`MAX_BLOB_MB`), kattaroq video uchun havola (URL) ishlatiladi.
+- **Fayllar:** lokal rejimda yuklangan rasm/video/hujjatlar `server/uploads/` ichida saqlanadi. Turso rejimida fayllar 4 MB bo‘laklarga bo‘linib `stored_files`/`file_chunks` jadvallarida saqlanadi; katta fayllar brauzerdan ham bo‘laklab yuboriladi va Render diskiga to‘liq yozilmaydi. O‘qishda (yuklab olish/video oqimi) kerakli bo‘laklar Turso’dan oqim sifatida uzatiladi. Fayllar faqat API orqali (himoyalangan/oqimli) uzatiladi — to‘g‘ridan-to‘g‘ri statik havola yo‘q. Standart chegara: video/fayl 1 GB, rasm 12 MB (env orqali o‘zgartiriladi); Turso Free’da jami 5 GB joy bor.
 - **Namunaviy videolar:** barcha seed dars videolari loyiha ichida (`server/seed-assets/videos/`, `scripts/make-seed-videos.mjs` bilan ffmpeg orqali yaratilgan qisqa brendlangan titul kliplari) — sayt to‘liq internetsiz ham ishlaydi. Admin panel orqali o‘z videolaringizni yuklashingiz yoki havola kiritishingiz mumkin.
 - **Ma’lumotni tiklash:** `server/data/app.db` (va `-wal`/`-shm`) hamda `server/uploads/` papkasini o‘chirib, serverni qayta ishga tushirsangiz, baza namunaviy ma’lumotlar bilan qaytadan yaratiladi.
 
@@ -81,7 +81,10 @@ Barcha tahrirlash formalari o‘ng tomondan chiqadigan drawer’da ochiladi; o�
 | `DB_FILE` | Lokal SQLite fayl yo‘li | `server/data/app.db` |
 | `TURSO_DATABASE_URL` | Turso Cloud libSQL URL (`libsql://...`); berilsa baza Turso’da saqlanadi | — (lokal SQLite) |
 | `TURSO_AUTH_TOKEN` | Turso auth token | — |
-| `MAX_BLOB_MB` | Turso rejimida bitta yuklanadigan fayl chegarasi (MB) | `20` |
+| `MAX_UPLOAD_MB` | Video va fayllar uchun umumiy yuklash chegarasi (MB) | `1024` |
+| `MAX_VIDEO_MB` | Video uchun alohida chegara (MB) | `MAX_UPLOAD_MB` |
+| `MAX_FILE_MB` | Material/loyiha fayli uchun alohida chegara (MB) | `MAX_UPLOAD_MB` |
+| `MAX_IMAGE_MB` | Rasm uchun chegara (MB) | `12` |
 
 ## Serverga joylashtirish (bepul 24/7)
 

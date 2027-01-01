@@ -7,18 +7,18 @@ Natija: `https://javohir-portfolio-academy.onrender.com` kabi manzil.
 ## Qanday ishlaydi
 
 ```
-Brauzer → Render (sayt + Express API) ↔ Turso Cloud (libSQL baza + file_blobs)
+Brauzer → Render (sayt + Express API) ↔ Turso Cloud (libSQL baza + fayl bo'laklari)
 ```
 
 - Render'ning lokal fayl tizimi vaqtinchalik — u faqat kesh. Har build'da `dist/` qaytadan yig'iladi.
-- Ma'lumotlar (SQLite jadvallari + yuklangan rasm/video/hujjatlar `file_blobs` jadvalida) Turso'da turadi.
+- Ma'lumotlar (SQLite jadvallari + yuklangan rasm/video/hujjatlar `stored_files` va `file_chunks` jadvallarida, 4 MB bo'laklarda) Turso'da turadi.
 - Sayt birinchi marta Turso'ga ulanganda baza bo'sh bo'ladi va u avtomatik demo kontent bilan to'ldiriladi. Keyingi restart/redeploy'larda seed **qayta ishlamaydi** — hamma ma'lumot joyida qoladi.
-- Fayllar Turso'dan birinchi marta so'ralganda Render'ning lokal keshiga yuklab olinadi va oqim bilan uzatiladi.
+- Katta fayllar brauzerdan 4 MB bo'laklab yuboriladi va to'g'ridan-to'g'ri Turso'ga yoziladi; o'qishda (yuklab olish/video oqimi) kerakli bo'laklar Turso'dan oqim sifatida uzatiladi.
 
 ## Avval bilib qo'yish kerak (cheklovlar)
 
 - **Turso Free:** 100 ta baza, **5 GB** umumiy saqlash, oyiga 500 mln qator o'qish / 10 mln qator yozish. Karta kerak emas. Bu loyiha uchun yetarli.
-- **Yuklanadigan fayl chegarasi:** Turso rejimida bitta fayl **20 MB** gacha (rasm 12 MB gacha). `MAX_BLOB_MB` env o'zgaruvchisi bilan o'zgartirish mumkin. Kattaroq video uchun admin panelda **havola (URL)** maydonidan foydalaning (YouTube, Telegram, Cloudinary va h.k.).
+- **Yuklanadigan fayl chegarasi:** standart bo'yicha bitta video yoki fayl (ZIP, PDF va h.k.) **1 GB** gacha, rasm **12 MB** gacha. Katta fayllar 4 MB bo'laklab yuklanadi — 80 MB/20 MB kabi eski cheklovlar olib tashlangan. Chegarani `MAX_UPLOAD_MB` (yoki alohida `MAX_VIDEO_MB` / `MAX_FILE_MB`, rasm uchun `MAX_IMAGE_MB`) env o'zgaruvchilari bilan o'zgartirish mumkin. Turso Free jami **5 GB** joy beradi — barcha yuklangan fayllar shunga sig'ishi kerak, shuning uchun cheksiz emas.
 - Lokal `server/uploads/` dagi 2 ta 208 MB video GitHub'ga ham, Turso'ga ham tushmaydi — ular saytning asl demo kontenti bilan almashtiriladi.
 - **Render Free:** 0.1 CPU / 512 MB RAM, 15 daqiqa harakat bo'lmasa uxlaydi (ping bilan uyg'oq tutamiz), oyiga 750 soat.
 - To'lovlar hozircha demo — Click/Payme tanlansa ham darhol "paid" bo'ladi.
@@ -126,7 +126,7 @@ Render'da **New + → Web Service** → repo tanlang, so'ng:
 | Start Command | `node server/index.js` |
 | Instance Type | **Free** |
 | Region | Frankfurt |
-| Environment Variables | `NODE_VERSION`=`26.15.1`; `JWT_SECRET`=uzun tasodifiy matn; `ADMIN_EMAIL`=`admin@javohir.dev`; `ADMIN_PASSWORD`=kuchli parol; `TURSO_DATABASE_URL`=`libsql://...`; `TURSO_AUTH_TOKEN`=`eyJ...` |
+| Environment Variables | `NODE_VERSION`=`24.24.0`; `JWT_SECRET`=uzun tasodifiy matn; `ADMIN_EMAIL`=`admin@javohir.dev`; `ADMIN_PASSWORD`=kuchli parol; `TURSO_DATABASE_URL`=`libsql://...`; `TURSO_AUTH_TOKEN`=`eyJ...` |
 
 → **Create Web Service**.
 

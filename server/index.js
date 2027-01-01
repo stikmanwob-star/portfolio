@@ -6,8 +6,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {
   initDb, UPLOADS_DIR, SERVER_ROOT, nowIso, parseJsonArray,
-  dbGet, dbAll, dbRun, DB_MODE, BLOB_STORAGE,
+  dbGet, dbAll, dbRun, DB_MODE, BLOB_STORAGE, BLOB_CHUNK_BYTES,
   persistStoredFile, deleteStoredBlob, ensureStoredFile,
+  storedFileInfo, saveStoredChunk, finalizeStoredChunks, openStoredFileStream,
 } from './db.js';
 import {
   hashPassword, verifyPassword, signToken, signMediaToken, verifyToken, bearerFromRequest, publicUser,
@@ -19,11 +20,23 @@ const app = express();
 const PORT = Number(process.env.PORT) || 5174;
 const appRoot = path.join(SERVER_ROOT, '..');
 
-// Turso (blob) rejimida katta fayllar bitta so'rovda yuboriladi — 20 MB xavfsiz chegara.
-const blobLimitMb = Math.max(1, Number(process.env.MAX_BLOB_MB) || 20);
-const imageLimitBytes = (BLOB_STORAGE ? Math.min(12, blobLimitMb) : 12) * 1024 * 1024;
-const videoLimitBytes = (BLOB_STORAGE ? blobLimitMb : 450) * 1024 * 1024;
-const fileLimitBytes = (BLOB_STORAGE ? blobLimitMb : 80) * 1024 * 1024;
+// Yuklash chegaralari. Katta fayllar brauzerdan bo'laklab (4 MB) yuboriladi va Turso'da
+// ham bo'laklab saqlanadi — shuning uchun rejimlar orasida katta farq yo'q.
+// Turso Free 5 GB umumiy saqlash beradi; shunga mos ravishda standart chegara 1 GB.
+function envPositiveNumber(name, fallback) {
+  const raw = String(process.env[name] ?? '').trim();
+  if (!raw) return fallback;
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+const defaultUploadLimitMb = envPositiveNumber('MAX_UPLOAD_MB', 1024);
+const imageLimitMb = envPositiveNumber('MAX_IMAGE_MB', 12);
+const videoLimitMb = envPositiveNumber('MAX_VIDEO_MB', defaultUploadLimitMb);
+const fileLimitMb = envPositiveNumber('MAX_FILE_MB', defaultUploadLimitMb);
+const toBytes = (mb) => Math.max(1, Math.round(mb * 1024 * 1024));
+const imageLimitBytes = toBytes(imageLimitMb);
+const videoLimitBytes = toBytes(videoLimitMb);
+const fileLimitBytes = toBytes(fileLimitMb);
 
 app.disable('x-powered-by');
 app.use(express.json({ limit: '2mb' }));
@@ -152,14 +165,6 @@ function decodeOriginalName(name) {
   }
 }
 
-function uploadedFile(folder, filename) {
-  const safe = path.basename(text(filename, 260));
-  if (!safe || safe !== text(filename, 260)) return null;
-  const full = path.join(UPLOADS_DIR, folder, safe);
-  if (!fs.existsSync(full)) return null;
-  return { file: safe, path: full, size: fs.statSync(full).size };
-}
-
 // Yangi yuklangan faylni doimiy xotiraga (Turso bloblariga) yozadi.
 async function storeUploaded(reqFile, folder) {
   try {
@@ -188,14 +193,43 @@ async function safeUnlink(folder, filename) {
 const imageTypes = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'image/avif': '.avif' };
 const videoTypes = { 'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov', 'video/ogg': '.ogg', 'video/x-m4v': '.m4v' };
 
+function safeExtension(name) {
+  return path.extname(decodeOriginalName(name || '')).toLowerCase().replace(/[^.a-z0-9]/g, '').slice(0, 10) || '.bin';
+}
+
+function makeStoredFilename(originalName) {
+  return `${Date.now()}-${crypto.randomBytes(5).toString('hex')}${safeExtension(originalName)}`;
+}
+
 function makeStorage(folder) {
   return multer.diskStorage({
     destination: (_req, _file, cb) => cb(null, path.join(UPLOADS_DIR, folder)),
-    filename: (_req, file, cb) => {
-      const ext = path.extname(decodeOriginalName(file.originalname)).toLowerCase().replace(/[^.a-z0-9]/g, '').slice(0, 10) || '.bin';
-      cb(null, `${Date.now()}-${crypto.randomBytes(5).toString('hex')}${ext}`);
-    },
+    filename: (_req, file, cb) => cb(null, makeStoredFilename(file.originalname)),
   });
+}
+
+function uploadRule(kind) {
+  if (kind === 'image') {
+    return {
+      folder: 'images', limit: imageLimitBytes, limitMb: imageLimitMb, allowed: imageTypes,
+      wrongType: 'Faqat JPG, PNG, WEBP, GIF yoki AVIF rasm yuklang',
+      fallbackName: 'rasm',
+    };
+  }
+  if (kind === 'video') {
+    return {
+      folder: 'videos', limit: videoLimitBytes, limitMb: videoLimitMb, allowed: videoTypes,
+      wrongType: 'Faqat MP4, WEBM, MOV, OGG yoki M4V video yuklang',
+      fallbackName: 'video.mp4',
+    };
+  }
+  if (kind === 'file') {
+    return {
+      folder: 'files', limit: fileLimitBytes, limitMb: fileLimitMb, allowed: null,
+      wrongType: '', fallbackName: 'fayl',
+    };
+  }
+  return null;
 }
 
 const uploadImage = multer({
@@ -219,6 +253,128 @@ const uploadVideo = multer({
 const uploadFile = multer({
   storage: makeStorage('files'),
   limits: { fileSize: fileLimitBytes },
+});
+
+// Katta fayllar uchun bo'laklab yuklash (chunked upload).
+// Brauzer 4 MB bo'laklarni ketma-ket yuboradi; Turso rejimida har bir bo'lak to'g'ridan-to'g'ri
+// bazaga yoziladi (Render diskiga butun katta fayl tushmaydi), lokal rejimda esa vaqtinchalik
+// faylga yozilib, oxirida bitta faylga aylantiriladi.
+const uploadSessions = new Map();
+const UPLOAD_SESSION_TTL_MS = 6 * 60 * 60 * 1000;
+
+async function discardUploadSession(session) {
+  if (!session || session.discarded) return;
+  session.discarded = true;
+  uploadSessions.delete(session.id);
+  if (session.fd) {
+    try { await session.fd.close(); } catch { /* ignore */ }
+    session.fd = null;
+  }
+  if (BLOB_STORAGE) {
+    try { await deleteStoredBlob(session.folder, session.filename); } catch { /* ignore */ }
+  } else if (session.tempPath) {
+    try { await fs.promises.unlink(session.tempPath); } catch { /* ignore */ }
+    session.tempPath = null;
+  }
+}
+
+const uploadCleanupTimer = setInterval(() => {
+  const cutoff = Date.now() - UPLOAD_SESSION_TTL_MS;
+  for (const session of [...uploadSessions.values()]) {
+    if (session.createdAt < cutoff) discardUploadSession(session).catch(() => {});
+  }
+}, 10 * 60 * 1000);
+if (typeof uploadCleanupTimer.unref === 'function') uploadCleanupTimer.unref();
+
+app.post('/api/admin/upload/chunked/init', requireAdmin, async (req, res) => {
+  const kind = text(req.body?.kind, 20);
+  const rule = uploadRule(kind);
+  if (!rule) fail(400, 'Noto‘g‘ri fayl turi');
+  const size = Number(req.body?.size);
+  if (!Number.isFinite(size) || size <= 0) fail(400, 'Fayl hajmi noto‘g‘ri');
+  if (size > rule.limit) {
+    fail(400, `Fayl hajmi juda katta. Ruxsat etilgan maksimal: ${rule.limitMb} MB.`);
+  }
+  const type = text(req.body?.type, 120).toLowerCase();
+  if (rule.allowed && !rule.allowed[type]) fail(400, rule.wrongType);
+  const originalName = unicornOriginalName(text(req.body?.name, 240), rule.fallbackName);
+  const uploadId = crypto.randomBytes(16).toString('hex');
+  const filename = makeStoredFilename(originalName);
+  const totalChunks = Math.ceil(size / BLOB_CHUNK_BYTES);
+  let fd = null;
+  let tempPath = null;
+  if (!BLOB_STORAGE) {
+    tempPath = path.join(UPLOADS_DIR, rule.folder, `.chunk-${uploadId}.part`);
+    fd = await fs.promises.open(tempPath, 'w+');
+  }
+  uploadSessions.set(uploadId, {
+    id: uploadId, kind, folder: rule.folder, filename, original_name: originalName,
+    size, totalChunks, received: new Set(), createdAt: Date.now(), fd, tempPath,
+  });
+  res.status(201).json({
+    upload_id: uploadId,
+    chunk_size: BLOB_CHUNK_BYTES,
+    total_chunks: totalChunks,
+  });
+});
+
+const rawChunkParser = express.raw({ type: () => true, limit: BLOB_CHUNK_BYTES });
+
+app.put('/api/admin/upload/chunked/:uploadId/chunk/:index', requireAdmin, rawChunkParser, async (req, res) => {
+  const session = uploadSessions.get(String(req.params.uploadId));
+  if (!session) fail(404, 'Yuklash seansi topilmadi yoki muddati tugagan. Qaytadan urinib ko‘ring.');
+  const index = Number(req.params.index);
+  if (!Number.isInteger(index) || index < 0 || index >= session.totalChunks) fail(400, 'Noto‘g‘ri bo‘lak raqami');
+  if (!Buffer.isBuffer(req.body)) fail(400, 'Bo‘lak ma’lumoti yuborilmadi');
+  const offset = index * BLOB_CHUNK_BYTES;
+  const expected = Math.min(BLOB_CHUNK_BYTES, session.size - offset);
+  if (req.body.length !== expected) fail(400, 'Bo‘lak hajmi noto‘g‘ri');
+  if (BLOB_STORAGE) {
+    await saveStoredChunk(session.folder, session.filename, index, req.body);
+  } else {
+    await session.fd.write(req.body, 0, req.body.length, offset);
+  }
+  session.received.add(index);
+  res.json({ ok: true, received: session.received.size, total: session.totalChunks });
+});
+
+app.post('/api/admin/upload/chunked/:uploadId/complete', requireAdmin, async (req, res) => {
+  const session = uploadSessions.get(String(req.params.uploadId));
+  if (!session) fail(404, 'Yuklash seansi topilmadi yoki muddati tugagan. Qaytadan urinib ko‘ring.');
+  if (session.received.size !== session.totalChunks) {
+    fail(400, `Fayl to‘liq yuklanmadi (${session.received.size}/${session.totalChunks} bo‘lak). Qaytadan urinib ko‘ring.`);
+  }
+  try {
+    if (BLOB_STORAGE) {
+      await finalizeStoredChunks(session.folder, session.filename, session.size, session.totalChunks);
+    } else {
+      if (session.fd) {
+        await session.fd.close();
+        session.fd = null;
+      }
+      const finalPath = path.join(UPLOADS_DIR, session.folder, session.filename);
+      await fs.promises.rename(session.tempPath, finalPath);
+      session.tempPath = null;
+    }
+  } catch (error) {
+    await discardUploadSession(session);
+    throw error;
+  }
+  uploadSessions.delete(session.id);
+  if (session.kind === 'image') {
+    return res.status(201).json({ url: `/api/images/${session.filename}` });
+  }
+  res.status(201).json({
+    file: session.filename,
+    original_name: session.original_name,
+    size: session.size,
+  });
+});
+
+app.delete('/api/admin/upload/chunked/:uploadId', requireAdmin, async (req, res) => {
+  const session = uploadSessions.get(String(req.params.uploadId));
+  if (session) await discardUploadSession(session);
+  res.json({ ok: true });
 });
 
 app.post('/api/admin/upload/image', requireAdmin, uploadImage.single('file'), async (req, res) => {
@@ -409,11 +565,19 @@ app.get('/api/portfolio/:id/download', async (req, res) => {
   const project = await dbGet('SELECT * FROM portfolio WHERE id = ?', integer(req.params.id));
   if (!project) fail(404, 'Loyiha topilmadi');
   if (!project.downloadable || !project.file) fail(403, 'Bu loyiha faqat ko‘rish uchun — yuklab olish yopiq');
-  await ensureStoredFile('files', project.file);
-  const file = uploadedFile('files', project.file);
-  if (!file) fail(404, 'Loyiha fayli topilmadi');
+  const info = await storedFileInfo('files', project.file);
+  if (!info) fail(404, 'Loyiha fayli topilmadi');
+  const stream = info.size > 0 ? await openStoredFileStream('files', project.file, 0, info.size - 1) : null;
+  if (info.size > 0 && !stream) fail(404, 'Loyiha fayli topilmadi');
   await dbRun('UPDATE portfolio SET downloads = downloads + 1 WHERE id = ?', project.id);
-  res.download(file.path, unicornOriginalName(project.original_name, project.file));
+  res.attachment(unicornOriginalName(project.original_name, project.file));
+  res.setHeader('Content-Length', info.size);
+  if (info.size === 0) return res.end();
+  stream.on('error', (error) => {
+    console.error('[download stream error]', error);
+    res.destroy(error);
+  });
+  stream.pipe(res);
 });
 
 app.get('/api/free-lessons', async (_req, res) => {
@@ -461,41 +625,71 @@ app.post('/api/purchases', requireAuth, async (req, res) => {
 // ---------------------------------------------------------------------------
 const videoMime = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.ogg': 'video/ogg', '.m4v': 'video/x-m4v' };
 
-function streamFile(req, res, filePath) {
-  const stat = fs.statSync(filePath);
-  const mime = videoMime[path.extname(filePath).toLowerCase()] || 'application/octet-stream';
+async function serveStoredStream(req, res, folder, filename) {
+  const info = await storedFileInfo(folder, filename);
+  if (!info) fail(404, 'Fayl topilmadi');
+  const size = info.size;
+  const mime = videoMime[path.extname(filename).toLowerCase()] || 'application/octet-stream';
   const range = req.headers.range;
-  res.setHeader('Accept-Ranges', 'bytes');
-  res.setHeader('Content-Type', mime);
-  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  let start = 0;
+  let end = size - 1;
+  let partial = false;
   if (range) {
     const match = /^bytes=(\d*)-(\d*)$/.exec(range);
     if (!match) {
-      res.setHeader('Content-Range', `bytes */${stat.size}`);
+      res.setHeader('Content-Range', `bytes */${size}`);
       return res.status(416).end();
     }
-    let start = match[1] === '' ? null : Number(match[1]);
-    let end = match[2] === '' ? null : Number(match[2]);
-    if (start === null && end !== null) {
-      start = Math.max(0, stat.size - end);
-      end = stat.size - 1;
+    let reqStart = match[1] === '' ? null : Number(match[1]);
+    let reqEnd = match[2] === '' ? null : Number(match[2]);
+    if (reqStart === null && reqEnd !== null) {
+      reqStart = Math.max(0, size - reqEnd);
+      reqEnd = size - 1;
     } else {
-      start = start ?? 0;
-      end = end === null ? stat.size - 1 : Math.min(end, stat.size - 1);
+      reqStart = reqStart ?? 0;
+      reqEnd = reqEnd === null ? size - 1 : Math.min(reqEnd, size - 1);
     }
-    if (start > end || start >= stat.size) {
-      res.setHeader('Content-Range', `bytes */${stat.size}`);
+    if (reqStart > reqEnd || reqStart >= size) {
+      res.setHeader('Content-Range', `bytes */${size}`);
       return res.status(416).end();
     }
-    res.status(206);
-    res.setHeader('Content-Range', `bytes ${start}-${end}/${stat.size}`);
-    res.setHeader('Content-Length', end - start + 1);
-    if (req.method === 'HEAD') return res.end();
-    return fs.createReadStream(filePath, { start, end }).pipe(res);
+    start = reqStart;
+    end = reqEnd;
+    partial = true;
   }
-  res.setHeader('Content-Length', stat.size);
-  if (req.method === 'HEAD') return res.end();
-  return fs.createReadStream(filePath).pipe(res);
+  const stream = size > 0 ? await openStoredFileStream(folder, filename, start, end) : null;
+  if (size > 0 && !stream) fail(404, 'Fayl topilmadi');
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Content-Type', mime);
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  if (partial) {
+    res.status(206);
+    res.setHeader('Content-Range', `bytes ${start}-${end}/${size}`);
+    res.setHeader('Content-Length', end - start + 1);
+  } else {
+    res.setHeader('Content-Length', size);
+  }
+  if (req.method === 'HEAD' || size === 0) return res.end();
+  stream.on('error', (error) => {
+    console.error('[media stream error]', error);
+    res.destroy(error);
+  });
+  return stream.pipe(res);
+}
+
+async function sendStoredDownload(res, folder, filename, downloadName) {
+  const info = await storedFileInfo(folder, filename);
+  if (!info) fail(404, 'Fayl topilmadi');
+  const stream = info.size > 0 ? await openStoredFileStream(folder, filename, 0, info.size - 1) : null;
+  if (info.size > 0 && !stream) fail(404, 'Fayl topilmadi');
+  res.attachment(unicornOriginalName(downloadName, filename));
+  res.setHeader('Content-Length', info.size);
+  if (info.size === 0) return res.end();
+  stream.on('error', (error) => {
+    console.error('[download stream error]', error);
+    res.destroy(error);
+  });
+  return stream.pipe(res);
 }
 
 app.get('/api/videos/:id/stream', async (req, res) => {
@@ -506,12 +700,7 @@ app.get('/api/videos/:id/stream', async (req, res) => {
     if (!user) fail(401, 'Video uchun avval kiring');
     if (!(await hasCourseAccess(user, video.course_id))) fail(403, 'Bu dars siz uchun yopiq');
   }
-  if (video.file) {
-    await ensureStoredFile('videos', video.file);
-    const file = uploadedFile('videos', video.file);
-    if (!file) fail(404, 'Video fayli topilmadi');
-    return streamFile(req, res, file.path);
-  }
+  if (video.file) return serveStoredStream(req, res, 'videos', video.file);
   if (video.url) return res.redirect(video.url);
   fail(404, 'Video manbasi topilmadi');
 });
@@ -523,21 +712,13 @@ app.get('/api/materials/:id/download', async (req, res) => {
   if (!user) fail(401, 'Material uchun avval kiring');
   if (!(await hasCourseAccess(user, material.course_id))) fail(403, 'Bu material siz uchun yopiq');
   if (material.url && !material.file) return res.redirect(material.url);
-  await ensureStoredFile('files', material.file);
-  const file = uploadedFile('files', material.file);
-  if (!file) fail(404, 'Material fayli topilmadi');
-  res.download(file.path, unicornOriginalName(material.original_name, material.file));
+  return sendStoredDownload(res, 'files', material.file, material.original_name || material.file);
 });
 
 app.get('/api/free-lessons/:id/video', async (req, res) => {
   const lesson = await dbGet('SELECT * FROM free_lessons WHERE id = ?', integer(req.params.id));
   if (!lesson) fail(404, 'Dars topilmadi');
-  if (lesson.video_file) {
-    await ensureStoredFile('videos', lesson.video_file);
-    const file = uploadedFile('videos', lesson.video_file);
-    if (!file) fail(404, 'Video fayli topilmadi');
-    return streamFile(req, res, file.path);
-  }
+  if (lesson.video_file) return serveStoredStream(req, res, 'videos', lesson.video_file);
   if (lesson.video_url) return res.redirect(lesson.video_url);
   fail(404, 'Video manbasi topilmadi');
 });
@@ -546,10 +727,7 @@ app.get('/api/free-lessons/:id/material', async (req, res) => {
   const lesson = await dbGet('SELECT * FROM free_lessons WHERE id = ?', integer(req.params.id));
   if (!lesson) fail(404, 'Dars topilmadi');
   if (!lesson.material_file) fail(404, 'Material topilmadi');
-  await ensureStoredFile('files', lesson.material_file);
-  const file = uploadedFile('files', lesson.material_file);
-  if (!file) fail(404, 'Material fayli topilmadi');
-  res.download(file.path, unicornOriginalName(lesson.material_original_name, lesson.material_file));
+  return sendStoredDownload(res, 'files', lesson.material_file, lesson.material_original_name || lesson.material_file);
 });
 
 app.get('/api/images/:filename', async (req, res) => {
@@ -696,8 +874,7 @@ app.post('/api/admin/courses/:id/videos', requireAdmin, async (req, res) => {
   if (title.length < 2) fail(400, 'Video sarlavhasini kiriting');
   let file = null, url = null, originalName = null;
   if (req.body?.file) {
-    await ensureStoredFile('videos', req.body.file);
-    const uploaded = uploadedFile('videos', req.body.file);
+    const uploaded = await storedFileInfo('videos', req.body.file);
     if (!uploaded) fail(400, 'Yuklangan video topilmadi');
     file = uploaded.file;
     originalName = unicornOriginalName(req.body.original_name || uploaded.file, 'video.mp4');
@@ -729,8 +906,7 @@ app.post('/api/admin/courses/:id/materials', requireAdmin, async (req, res) => {
   if (title.length < 2) fail(400, 'Material nomini kiriting');
   let file = null, url = null, originalName = null, size = 0;
   if (req.body?.file) {
-    await ensureStoredFile('files', req.body.file);
-    const uploaded = uploadedFile('files', req.body.file);
+    const uploaded = await storedFileInfo('files', req.body.file);
     if (!uploaded) fail(400, 'Yuklangan fayl topilmadi');
     file = uploaded.file;
     originalName = unicornOriginalName(req.body.original_name || uploaded.file, 'material');
@@ -787,12 +963,11 @@ app.post('/api/admin/free-lessons', requireAdmin, async (req, res) => {
   const p = lessonPayload(req.body || {});
   if (!p.video_url && !p.video_file) fail(400, 'Video havolasi yoki video fayl kerak');
   if (p.video_file) {
-    await ensureStoredFile('videos', p.video_file);
-    if (!uploadedFile('videos', p.video_file)) fail(400, 'Yuklangan video topilmadi');
+    const videoInfo = await storedFileInfo('videos', p.video_file);
+    if (!videoInfo) fail(400, 'Yuklangan video topilmadi');
   }
   if (p.material_file) {
-    await ensureStoredFile('files', p.material_file);
-    const uploaded = uploadedFile('files', p.material_file);
+    const uploaded = await storedFileInfo('files', p.material_file);
     if (!uploaded) fail(400, 'Yuklangan material topilmadi');
     p.material_size = uploaded.size;
     if (!p.material_title) p.material_title = uploaded.file;
@@ -811,12 +986,11 @@ app.put('/api/admin/free-lessons/:id', requireAdmin, async (req, res) => {
   const p = lessonPayload(req.body || {}, existing);
   if (!p.video_url && !p.video_file) fail(400, 'Video havolasi yoki video fayl kerak');
   if (p.video_file && p.video_file !== existing.video_file) {
-    await ensureStoredFile('videos', p.video_file);
-    if (!uploadedFile('videos', p.video_file)) fail(400, 'Yuklangan video topilmadi');
+    const videoInfo = await storedFileInfo('videos', p.video_file);
+    if (!videoInfo) fail(400, 'Yuklangan video topilmadi');
   }
   if (p.material_file && p.material_file !== existing.material_file) {
-    await ensureStoredFile('files', p.material_file);
-    const uploaded = uploadedFile('files', p.material_file);
+    const uploaded = await storedFileInfo('files', p.material_file);
     if (!uploaded) fail(400, 'Yuklangan material topilmadi');
     p.material_size = uploaded.size;
   }
@@ -854,8 +1028,7 @@ async function portfolioPayload(body, existing = null) {
   } else {
     if (!file) fail(400, 'Yuklab olinadigan loyiha uchun fayl yuklang');
     if (file !== existing?.file) {
-      await ensureStoredFile('files', file);
-      const uploaded = uploadedFile('files', file);
+      const uploaded = await storedFileInfo('files', file);
       if (!uploaded) fail(400, 'Loyiha fayli topilmadi');
       file = uploaded.file;
       fileSize = uploaded.size;
@@ -916,7 +1089,18 @@ app.delete('/api/admin/portfolio/:id', requireAdmin, async (req, res) => {
 // ---------------------------------------------------------------------------
 // Fallbacks + production static build
 // ---------------------------------------------------------------------------
-app.get('/api/health', (_req, res) => res.json({ ok: true, time: nowIso(), db: DB_MODE, blobs: BLOB_STORAGE }));
+app.get('/api/health', (_req, res) => res.json({
+  ok: true,
+  time: nowIso(),
+  db: DB_MODE,
+  blobs: BLOB_STORAGE,
+  limits: {
+    image_mb: imageLimitMb,
+    video_mb: videoLimitMb,
+    file_mb: fileLimitMb,
+    chunk_mb: BLOB_CHUNK_BYTES / (1024 * 1024),
+  },
+}));
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'API yo‘nalishi topilmadi' }));
 
@@ -933,11 +1117,12 @@ if (fs.existsSync(distDir)) {
 app.use((err, req, res, _next) => {
   if (res.headersSent) return;
   if (err instanceof multer.MulterError) {
-    const limitMsg = BLOB_STORAGE
-      ? `Fayl hajmi juda katta. Render + Turso rejimida bitta fayl ${blobLimitMb} MB gacha; kattaroq video uchun havola (URL) kiriting.`
-      : 'Fayl hajmi ruxsat etilgan chegaradan katta';
+    const limitMsg = `Fayl hajmi juda katta. Maksimal: rasm ${imageLimitMb} MB, video ${videoLimitMb} MB, fayl ${fileLimitMb} MB.`;
     const msg = err.code === 'LIMIT_FILE_SIZE' ? limitMsg : `Yuklashda xatolik: ${err.message}`;
     return res.status(400).json({ error: msg });
+  }
+  if (err?.type === 'entity.too.large' || err?.status === 413) {
+    return res.status(413).json({ error: 'So‘rov hajmi juda katta.' });
   }
   const status = err.status || 500;
   if (status >= 500) console.error('[server error]', err);

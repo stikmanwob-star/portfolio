@@ -487,10 +487,6 @@ function VideosPanel({ current, token, onCourseUpdate, refreshCourse, onChanged 
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 450 * 1024 * 1024) {
-      setError('Video hajmi 450 MB dan oshmasligi kerak.');
-      return;
-    }
     setUploading(true);
     setError('');
     try {
@@ -650,7 +646,7 @@ function VideosPanel({ current, token, onCourseUpdate, refreshCourse, onChanged 
                     {uploading ? <span className="spinner spinner--sm" /> : <Upload size={16} />}
                     {uploading ? 'Video yuklanmoqda...' : 'Video faylni tanlash'}
                   </button>
-                  <span className="adm-upload__hint">MP4, WEBM, MOV, OGG yoki M4V · 450 MB gacha</span>
+                  <span className="adm-upload__hint">MP4, WEBM, MOV, OGG yoki M4V · katta fayllar bo‘laklab yuklanadi</span>
                 </>
               )}
               <input
@@ -768,10 +764,6 @@ function MaterialsPanel({ current, token, onCourseUpdate, refreshCourse, onChang
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 80 * 1024 * 1024) {
-      setError('Material hajmi 80 MB dan oshmasligi kerak.');
-      return;
-    }
     setUploading(true);
     setError('');
     try {
@@ -916,7 +908,7 @@ function MaterialsPanel({ current, token, onCourseUpdate, refreshCourse, onChang
                     {uploading ? <span className="spinner spinner--sm" /> : <Upload size={16} />}
                     {uploading ? 'Fayl yuklanmoqda...' : 'Material faylini tanlash'}
                   </button>
-                  <span className="adm-upload__hint">PDF, ZIP, DOCX, PPTX yoki boshqa fayl · 80 MB gacha</span>
+                  <span className="adm-upload__hint">PDF, ZIP, DOCX, PPTX yoki boshqa fayl · katta fayllar bo‘laklab yuklanadi</span>
                 </>
               )}
               <input ref={fileRef} type="file" onChange={handleFile} hidden />

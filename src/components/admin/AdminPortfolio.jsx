@@ -240,10 +240,6 @@ function PortfolioEditor({ open, project, token, onClose, onSaved }) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 80 * 1024 * 1024) {
-      setError('Fayl hajmi 80 MB dan oshmasligi kerak.');
-      return;
-    }
     setFileBusy(true);
     setError('');
     try {
@@ -505,7 +501,7 @@ function PortfolioEditor({ open, project, token, onClose, onSaved }) {
                     {fileBusy ? <span className="spinner spinner--sm" /> : <Upload size={16} />}
                     {fileBusy ? 'Fayl yuklanmoqda...' : 'Loyiha faylini tanlash'}
                   </button>
-                  <span className="adm-upload__hint">ZIP, PDF, Figma eksporti yoki boshqa fayl · 80 MB gacha</span>
+                  <span className="adm-upload__hint">ZIP, PDF, Figma eksporti yoki boshqa fayl · katta fayllar bo‘laklab yuklanadi</span>
                 </>
               )}
               <input ref={fileRef} type="file" onChange={handleFile} hidden />
